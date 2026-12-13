@@ -1,0 +1,34 @@
+{
+ "generated": "2026-12-13 18:50",
+ "demo": false,
+ "modules": {
+  "oil": {
+   "ok": true,
+   "time": "18:51"
+  },
+  "lof": {
+   "ok": false,
+   "error": "DataError: 东财列表取不到 fs=b:MK0404,b:MK0405,b:MK0406,b:MK0407"
+  },
+  "qdii": {
+   "ok": true,
+   "time": "18:51"
+  },
+  "cb": {
+   "ok": false,
+   "error": "DataError: 东财列表取不到 fs=b:MK0354"
+  },
+  "basis": {
+   "ok": true,
+   "time": "18:52"
+  },
+  "option": {
+   "ok": true,
+   "time": "18:52"
+  },
+  "home": {
+   "ok": true,
+   "time": "18:52"
+  }
+ }
+}
