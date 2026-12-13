@@ -129,6 +129,13 @@ def main(argv=None) -> int:
             print(f"[skip] 今天 {today} 没有行情（非交易日），只做了误差结算。")
             return 0
 
+    if not a.demo:
+        try:   # 调试：看腾讯 ETF 行情里有没有 IOPV 字段，决定能否作为跨境 ETF 的备用源
+            r = net.get("https://qt.gtimg.cn/q=sh513100")
+            print("[info] 腾讯ETF样例：", r.content.decode("gbk", errors="ignore")[:900])
+        except net.DataError:
+            pass
+
     # ---- ② 油气 QDII（先跑，它的估值要给 LOF 用）
     oil_est = {}
 
@@ -178,8 +185,14 @@ def main(argv=None) -> int:
             q, info, h = demo.cb(today)
         else:
             info = cbond.fetch_info()
+            ip = store.dir / "cb_info.json"          # 条款数据变化慢：取到就缓存，取不到用缓存
+            if info:
+                ip.write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
+            elif ip.exists():
+                info = json.loads(ip.read_text(encoding="utf-8"))
+                print(f"[info] 转债条款用缓存 {len(info)} 只")
             q = cbond.fetch_quotes(info)
-            h = cbond.fetch_histories(q)
+            h = cbond.fetch_histories(q, store)
         return cbond.build(q, info, h, today)
 
     run("cb", do_cb)

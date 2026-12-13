@@ -52,7 +52,7 @@ def fetch(today: date):
     codes = [f["code"] + ym for f in C.FUTURES for ym, _ in months]
     quotes = net.sina_ff(codes)
     spots = {str(r["f12"]): net.num(r.get("f2")) for r in
-             net.quotes([f["index_secid"] for f in C.FUTURES], "f2,f12,f14")}
+             net.quotes_tencent_first([f["index_secid"] for f in C.FUTURES])}
     return months, quotes, spots
 
 

@@ -132,17 +132,39 @@ def need_history(b: dict) -> bool:
     return ratio <= C.CB_CHECK_HIST_RATIO[0] or ratio >= C.CB_CHECK_HIST_RATIO[1]
 
 
-def fetch_histories(bonds: list[dict]) -> dict[str, list[float]]:
+def fetch_histories(bonds: list[dict], store=None) -> dict[str, list[float]]:
+    """正股近 35 日收盘价。日线一天只拉一次（存在 hist/cb_kline.json），盘中各次运行复用。"""
+    import json
+    today = net.now_bj().date().isoformat()
+    cache_p = store.dir / "cb_kline.json" if store else None
+    cache = {}
+    if cache_p and cache_p.exists():
+        try:
+            cache = json.loads(cache_p.read_text(encoding="utf-8"))
+        except ValueError:
+            cache = {}
+    if cache.get("date") != today:
+        cache = {"date": today, "data": {}}
     cand = [b["stock_code"] for b in bonds if need_history(b) and b["stock_code"]][: C.CB_MAX_HIST]
+    todo = [c for c in cand if c not in cache["data"]]
 
     def one(code):
-        try:
-            return code, [c for _, c in net.em_kline(code, 35)]
-        except net.DataError:
-            return code, None
+        for fn in (net.tencent_kline, net.em_kline):
+            try:
+                h = fn(code, 35)
+                if h:
+                    return code, [c for _, c in h]
+            except Exception:  # noqa: BLE001
+                continue
+        return code, None
 
-    with ThreadPoolExecutor(C.WORKERS) as ex:
-        return {c: h for c, h in ex.map(one, cand) if h}
+    with ThreadPoolExecutor(3) as ex:
+        for c, h in ex.map(one, todo):
+            if h:
+                cache["data"][c] = h
+    if cache_p:
+        cache_p.write_text(json.dumps(cache), encoding="utf-8")
+    return {c: cache["data"][c] for c in cand if c in cache["data"]}
 
 
 def clause_counts(closes: list[float], conv_price: float) -> tuple[int, int]:

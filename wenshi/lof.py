@@ -48,7 +48,7 @@ def fetch_quotes(store=None, status=None) -> list[dict]:
             codes |= {str(r["f12"]) for r in rows}
         except net.DataError as e:
             print(f"[warn] {e}")
-    got = net.quotes([net.secid(c) for c in sorted(codes)], FIELDS)
+    got = net.quotes_tencent_first([net.secid(c) for c in sorted(codes)], FIELDS)
     if not got:
         raise net.DataError("LOF 行情取不到")
     if store:
@@ -58,7 +58,14 @@ def fetch_quotes(store=None, status=None) -> list[dict]:
 
 def fetch_estimates(codes: list[str]) -> dict[str, dict]:
     est = net.fund_estimates_batch(codes)
+    if len(est) < len(codes) * 0.3:
+        sina = net.sina_fund_est([c for c in codes if c not in est])
+        print(f"[info] 新浪基金估值补了 {len(sina)} 只")
+        est.update(sina)
     rest = [c for c in codes if c not in est]
+    if len(rest) > len(codes) * 0.7:
+        print("[info] 估值来源大面积失败，跳过逐只请求以免加重限流")
+        return est
     print(f"[info] 批量估值拿到 {len(est)}/{len(codes)} 只，其余 {len(rest)} 只逐只尝试")
     with ThreadPoolExecutor(C.WORKERS) as ex:
         res = list(ex.map(net.fundgz, rest))

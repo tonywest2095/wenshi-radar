@@ -211,3 +211,9 @@ def test_parse_tencent():
     p[3], p[32], p[37], p[30] = "1.234", "1.5", "2345.6", "20261211150003"
     d = net.parse_tencent('v_sz161226="' + "~".join(p) + '";')["161226"]
     assert d["f2"] == 1.234 and d["f6"] == 23456000 and d["date"] == "20261211"
+
+
+def test_parse_sina_fund():
+    t = 'var hq_str_fu_161226="白银基金,14:58:00,1.2345,1.2200,1.5000,0,1.19,2026-12-11";'
+    d = net.parse_sina_fund(t)["161226"]
+    assert d["est"] == 1.2345 and d["est_time"] == "2026-12-11 14:58:00"

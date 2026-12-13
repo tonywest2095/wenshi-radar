@@ -158,6 +158,53 @@ def tencent_quotes(secids: list[str], batch: int = 60) -> dict[str, dict]:
     return out
 
 
+def parse_sina_fund(text: str) -> dict[str, dict]:
+    """新浪基金估值：var hq_str_fu_161226="名称,估算时间,估算净值,昨日净值,累计净值,?,估算涨跌%,日期";"""
+    out = {}
+    for m in re.finditer(r'hq_str_fu_(\d{6})="([^"]*)"', text):
+        p = m.group(2).split(",")
+        if len(p) < 8:
+            continue
+        est = num(p[2])
+        if est:
+            out[m.group(1)] = dict(est=est, est_time=f"{p[7]} {p[1]}", nav=num(p[3]), nav_date=None)
+    return out
+
+
+def sina_fund_est(codes: list[str], batch: int = 60) -> dict[str, dict]:
+    out, shown = {}, False
+    for i in range(0, len(codes), batch):
+        try:
+            r = get("https://hq.sinajs.cn/list=" + ",".join("fu_" + c for c in codes[i:i + batch]),
+                    headers={"Referer": "https://finance.sina.com.cn/"})
+            text = r.content.decode("gbk", errors="ignore")
+            if not shown:
+                print("[info] 新浪基金估值样例：", text[:160].replace("\n", " "))
+                shown = True
+            out.update(parse_sina_fund(text))
+        except DataError as e:
+            print(f"[warn] 新浪基金估值失败：{e}")
+    return out
+
+
+def tencent_kline(code: str, days: int = 35) -> list[tuple[str, float]]:
+    sym = ("sh" if secid(code).startswith("1.") else "sz") + code
+    r = get("https://web.ifzq.gtimg.cn/appstock/app/fqkline/get", params={"param": f"{sym},day,,,{days},qfq"})
+    d = ((r.json().get("data") or {}).get(sym)) or {}
+    rows = d.get("qfqday") or d.get("day") or []
+    return [(x[0], float(x[2])) for x in rows if len(x) > 2]
+
+
+def quotes_tencent_first(secids: list[str], fields: str = "f2,f3,f6,f12,f14") -> list[dict]:
+    """只需要价格/涨跌/成交额时，腾讯优先（境外服务器上稳定），缺的再找东财。"""
+    tq = tencent_quotes(secids)
+    miss = [s for s in secids if s.split(".")[1] not in tq]
+    rows = list(tq.values())
+    if miss and len(tq) < len(secids) * 0.5:
+        rows += em_ulist_many(miss, fields)
+    return rows
+
+
 def quotes(secids: list[str], fields: str) -> list[dict]:
     """先东财 ulist（字段全），覆盖不足的再用腾讯补价格/涨跌/成交额（没有 IOPV、转债比价等扩展字段）。"""
     rows = em_ulist_many(secids, fields)
