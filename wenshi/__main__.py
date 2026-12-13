@@ -116,7 +116,7 @@ def main(argv=None) -> int:
     etfs = demo.qdii(today) if a.demo else None
     if not a.demo:
         try:
-            etfs = qdii.fetch()
+            etfs = qdii.fetch(store, status)
         except net.DataError as e:
             print(f"[warn] {e}")
             etfs = []
@@ -146,7 +146,7 @@ def main(argv=None) -> int:
 
     # ---- ① LOF
     def do_lof():
-        quotes = lq if a.demo else lof.fetch_quotes()
+        quotes = lq if a.demo else lof.fetch_quotes(store, status)
         est = gz if a.demo else lof.fetch_estimates([q["code"] for q in quotes])
         rec = [dict(date=str(v["est_time"])[:10], code=c, est=v["est"], est_time=v["est_time"], method="fundgz")
                for c, v in est.items() if str(v.get("est_time", ""))[:10] == today.isoformat()]
@@ -172,8 +172,9 @@ def main(argv=None) -> int:
         if a.demo:
             q, info, h = demo.cb(today)
         else:
-            q = cbond.fetch_quotes()
-            info, h = cbond.fetch_info(), cbond.fetch_histories(q)
+            info = cbond.fetch_info()
+            q = cbond.fetch_quotes(info)
+            h = cbond.fetch_histories(q)
         return cbond.build(q, info, h, today)
 
     run("cb", do_cb)
@@ -218,6 +219,8 @@ def main(argv=None) -> int:
             (data_dir / f"{name}.json").write_text(
                 json.dumps(clean(val), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     (data_dir / "meta.json").write_text(json.dumps(clean(meta), ensure_ascii=False, indent=1), encoding="utf-8")
+    if net.PARTIAL:
+        meta["partial"] = dict(net.PARTIAL)
     bad = [k for k, v in meta["modules"].items() if not v["ok"]]
     print(f"[done] {meta['generated']} 成功 {len(meta['modules']) - len(bad)} 个模块" + (f"，失败：{bad}" if bad else ""))
 

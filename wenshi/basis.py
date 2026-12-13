@@ -82,7 +82,7 @@ def build(months, quotes, spots, today: date) -> dict:
             if gap > 0:
                 b["roll_points"] = a["price"] - b["price"]
                 b["roll_annual"] = (a["price"] - b["price"]) / spot * 365 / gap
-        usable = [r for r in rows if r["days"] >= 5]
+        usable = [r for r in rows if r["days"] >= 14]   # 太近的合约年化会被放大，不参与"最佳"
         best = max(usable, key=lambda r: r.get("annual_ex_div", r["annual"]), default=None)
         products.append(dict(code=f["code"], name=f["name"], spot=spot, mult=f["mult"], rows=rows,
                              best=best["code"] if best else None))

@@ -13,12 +13,42 @@ from . import net
 ETF_FS = "b:MK0021,b:MK0022,b:MK0023,b:MK0024,b:MK0827"
 
 
-def fetch() -> list[dict]:
-    rows = net.em_clist(ETF_FS, "f2,f3,f6,f12,f14,f297,f441")
+FIELDS = "f2,f3,f6,f12,f14,f297,f441"
+ETF_PREFIX = ("51", "52", "56", "58", "159")
+
+
+def _parse(rows) -> list[dict]:
     return [dict(code=str(r["f12"]), name=r.get("f14") or "", price=net.num(r.get("f2")),
                  chg=net.num(r.get("f3")), amount=net.num(r.get("f6")) or 0,
                  iopv=net.num(r.get("f441")), data_date=str(r.get("f297") or ""))
             for r in rows]
+
+
+def is_cross(name: str) -> bool:
+    return bool(group_of(name)) or any(k in name for k in C.QDII_EXTRA_KEYWORDS)
+
+
+def fetch(store=None, status=None) -> list[dict]:
+    rows = []
+    try:
+        rows = net.em_clist(ETF_FS, FIELDS)
+    except net.DataError as e:
+        print(f"[warn] {e}")
+    if rows and ETF_FS not in net.PARTIAL:
+        etfs = _parse(rows)
+        if store:
+            store.save_universe("qdii", [e["code"] for e in etfs if is_cross(e["name"])])
+        return etfs
+    # 兜底：跨境 ETF 代码池（缓存 + 天天基金里类型为 QDII 的场内 ETF）按代码批量取
+    codes = set(store.load_universe("qdii") if store else [])
+    codes |= {c for c, s in (status or {}).items()
+              if c.startswith(ETF_PREFIX) and ("QDII" in (s.get("type") or "") or is_cross(s.get("name") or ""))}
+    codes |= {str(r["f12"]) for r in rows if is_cross(r.get("f14") or "")}
+    print(f"[info] 跨境 ETF 改用 ulist 兜底，共 {len(codes)} 个代码")
+    got = _parse(net.em_ulist_many([net.secid(c) for c in sorted(codes)], FIELDS))
+    if store and got:
+        store.save_universe("qdii", [e["code"] for e in got if e["price"] and is_cross(e["name"])])
+    return got
 
 
 def group_of(name: str) -> str | None:

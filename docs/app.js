@@ -358,7 +358,7 @@ async function route() {
   const m = window.META;
   if (m) {
     const bad = Object.entries(m.modules || {}).filter(([, x]) => !x.ok).map(([k]) => k);
-    $('#stamp').innerHTML = `更新于 ${esc(m.generated)}${bad.length ? `<br><span class="up">${bad.length} 个模块本次未更新</span>` : ''}`;
+    $('#stamp').innerHTML = `更新于 ${esc(m.generated)}${bad.length ? `<br><span class="up">${bad.length} 个模块本次未更新</span>` : ''}${m.partial ? '<br><span class="muted">部分列表被限流，已用兜底接口补齐</span>' : ''}`;
     if (m.demo) document.body.prepend(h('<div class="demo">演示数据：数字是随机生成的，仅用于预览页面</div>').firstChild);
   } else {
     $('#stamp').textContent = '尚无数据';

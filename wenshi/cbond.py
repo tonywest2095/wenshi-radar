@@ -17,8 +17,15 @@ from . import net
 CB_FIELDS = "f2,f3,f6,f12,f14,f26,f227,f229,f230,f232,f234,f235,f236,f237,f238,f239,f240,f241"
 
 
-def fetch_quotes() -> list[dict]:
-    rows = net.em_clist("b:MK0354", CB_FIELDS, fid="f243")
+def fetch_quotes(info: dict | None = None) -> list[dict]:
+    try:
+        rows = net.em_clist("b:MK0354", CB_FIELDS, fid="f243")
+    except net.DataError as e:
+        print(f"[warn] {e}；改用 数据中心条款 + ulist 行情 自行计算")
+        return quotes_from_info(info or {})
+    if "b:MK0354" in net.PARTIAL and info:
+        print("[warn] 转债比价表只取到一部分，改用兜底计算")
+        return quotes_from_info(info)
     out = []
     for r in rows:
         price = net.num(r.get("f2"))
@@ -36,11 +43,20 @@ def fetch_quotes() -> list[dict]:
     return out
 
 
+def _pick(d: dict, *keys):
+    for k in keys:
+        v = d.get(k)
+        if v not in (None, "", "-"):
+            return v
+    return None
+
+
 def fetch_info() -> dict[str, dict]:
-    """评级、发行规模、到期日（东财数据中心）。拿不到就返回空，不影响主表。"""
+    """转债条款与基本信息（东财数据中心）：评级、规模、到期日、转股价、正股、强赎/回售触发价。"""
     out = {}
+    today = net.now_bj().date().isoformat()
     try:
-        page, pages = 1, 1
+        page, pages, shown = 1, 1, False
         while page <= pages and page <= 10:
             r = net.get("https://datacenter-web.eastmoney.com/api/data/v1/get", params=dict(
                 sortColumns="PUBLIC_START_DATE", sortTypes=-1, pageSize=500, pageNumber=page,
@@ -48,13 +64,53 @@ def fetch_info() -> dict[str, dict]:
             res = r.json().get("result") or {}
             pages = int(res.get("pages") or 1)
             for d in res.get("data") or []:
+                if not shown:
+                    print("[info] 数据中心字段：", ",".join(sorted(d))[:900])
+                    shown = True
                 code = str(d.get("SECURITY_CODE") or "")
-                if code:
-                    out[code] = dict(rating=d.get("RATING"), scale=net.num(d.get("ACTUAL_ISSUE_SCALE")),
-                                     expire=(d.get("EXPIRE_DATE") or "")[:10] or None)
+                if not code:
+                    continue
+                delist = (_pick(d, "DELIST_DATE") or "")[:10]
+                listed = (_pick(d, "LISTING_DATE") or "")[:10]
+                out[code] = dict(
+                    rating=d.get("RATING"), scale=net.num(d.get("ACTUAL_ISSUE_SCALE")),
+                    expire=(_pick(d, "EXPIRE_DATE") or "")[:10] or None,
+                    active=bool(listed) and listed <= today and (not delist or delist > today),
+                    name=_pick(d, "SECURITY_NAME_ABBR"), stock_code=str(_pick(d, "CONVERT_STOCK_CODE") or ""),
+                    stock_name=_pick(d, "SECURITY_SHORT_NAME", "CORRECODE_NAME_ABBR") or "",
+                    conv_price=net.num(_pick(d, "TRANSFER_PRICE", "CONVERT_PRICE", "INITIAL_TRANSFER_PRICE")),
+                    put_trigger=net.num(_pick(d, "RESALE_TRIG_PRICE")),
+                    redeem_trigger=net.num(_pick(d, "REDEEM_TRIG_PRICE")))
             page += 1
     except Exception as e:  # noqa: BLE001
-        print(f"[warn] 转债评级/到期日取不到：{e}")
+        print(f"[warn] 转债数据中心取不到：{e}")
+    return out
+
+
+def quotes_from_info(info: dict) -> list[dict]:
+    """比价表被限流时：用数据中心的转股价 + ulist 的转债/正股实时价，自己算转股价值和溢价率。"""
+    act = {c: i for c, i in info.items() if i.get("active") and i.get("conv_price") and i.get("stock_code")}
+    if not act:
+        raise net.DataError("转债比价表和数据中心都取不到")
+    b = {str(r["f12"]): r for r in net.em_ulist_many([net.secid(c) for c in act], "f2,f3,f6,f12,f14")}
+    stocks = sorted({i["stock_code"] for i in act.values()})
+    sq = {str(r["f12"]): r for r in net.em_ulist_many([net.secid(c) for c in stocks], "f2,f3,f12,f14")}
+    out = []
+    for code, i in act.items():
+        r, s = b.get(code), sq.get(i["stock_code"])
+        price = net.num(r.get("f2")) if r else None
+        sp = net.num(s.get("f2")) if s else None
+        if not price or price < C.CB_MIN_PRICE or not sp:
+            continue
+        cv = sp / i["conv_price"] * 100
+        out.append(dict(code=code, name=r.get("f14") or i.get("name"), price=price, chg=net.num(r.get("f3")),
+                        amount=net.num(r.get("f6")), stock_code=i["stock_code"],
+                        stock_name=(s.get("f14") or i.get("stock_name") or ""), stock_price=sp,
+                        stock_chg=net.num(s.get("f3")), conv_price=i["conv_price"], conv_value=cv,
+                        premium=price / cv - 1, bond_value=None,
+                        put_trigger=i.get("put_trigger") or i["conv_price"] * 0.7,
+                        redeem_trigger=i.get("redeem_trigger") or i["conv_price"] * 1.3, maturity_price=None))
+    print(f"[info] 转债兜底计算 {len(out)} 只")
     return out
 
 
@@ -96,7 +152,7 @@ def years_left(expire: str | None, today: date) -> float | None:
 
 
 def evaluate(b: dict, info: dict, hist: list[float] | None, today: date) -> dict:
-    b = dict(b, **(info or {}))
+    b = dict(b, **{k: (info or {}).get(k) for k in ("rating", "scale", "expire")})
     b["dl"] = b["price"] + b["premium"] * 100 if b["premium"] is not None else None
     b["years"] = years_left(b.get("expire"), today)
     tags, risk = [], []

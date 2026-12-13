@@ -79,6 +79,20 @@ class Store:
                                   p90=float(e.abs().quantile(C.LOF_ERR_QUANTILE)))
         return out
 
+    # ---------------------------------------------------------------- 代码池缓存（列表接口被限流时的兜底）
+    def save_universe(self, name: str, codes: list[str]):
+        import json
+        if codes:
+            (self.dir / f"universe_{name}.json").write_text(json.dumps(sorted(set(codes))), encoding="utf-8")
+
+    def load_universe(self, name: str) -> list[str]:
+        import json
+        p = self.dir / f"universe_{name}.json"
+        try:
+            return json.loads(p.read_text(encoding="utf-8")) if p.exists() else []
+        except ValueError:
+            return []
+
     # ---------------------------------------------------------------- 跨境 ETF 价差
     def record_spreads(self, rows: list[dict]):
         if not rows:

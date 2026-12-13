@@ -16,8 +16,10 @@ from . import net
 LOF_FS = "b:MK0404,b:MK0405,b:MK0406,b:MK0407"
 
 
-def fetch_quotes() -> list[dict]:
-    rows = net.em_clist(LOF_FS, "f2,f3,f6,f12,f14")
+FIELDS = "f2,f3,f6,f12,f14"
+
+
+def _parse(rows) -> list[dict]:
     out = []
     for r in rows:
         price, amt = net.num(r.get("f2")), net.num(r.get("f6")) or 0
@@ -25,6 +27,33 @@ def fetch_quotes() -> list[dict]:
             out.append(dict(code=str(r["f12"]), name=r.get("f14"), price=price,
                             chg=net.num(r.get("f3")), amount=amt))
     return out
+
+
+def seed_codes(status: dict) -> list[str]:
+    """从天天基金全量列表里挑出场内 LOF 代码（深市 16 开头、沪市 501/502/506 开头）。"""
+    return [c for c in status if c.startswith("16") or c[:3] in ("501", "502", "506")]
+
+
+def fetch_quotes(store=None, status=None) -> list[dict]:
+    rows = []
+    try:
+        rows = net.em_clist(LOF_FS, FIELDS)
+    except net.DataError as e:
+        print(f"[warn] {e}")
+    if rows and LOF_FS not in net.PARTIAL:
+        if store:
+            store.save_universe("lof", [str(r["f12"]) for r in rows])
+        return _parse(rows)
+    # 兜底：用缓存的代码池 + 天天基金代码，按代码批量取行情
+    codes = set(store.load_universe("lof") if store else []) | set(seed_codes(status or {}))
+    codes |= {str(r["f12"]) for r in rows}
+    print(f"[info] LOF 改用 ulist 兜底，共 {len(codes)} 个代码")
+    got = net.em_ulist_many([net.secid(c) for c in sorted(codes)], FIELDS)
+    if not got:
+        raise net.DataError("LOF 列表和兜底接口都取不到")
+    if store:
+        store.save_universe("lof", [str(r["f12"]) for r in got if net.num(r.get("f2"))])
+    return _parse(got)
 
 
 def fetch_estimates(codes: list[str]) -> dict[str, dict]:

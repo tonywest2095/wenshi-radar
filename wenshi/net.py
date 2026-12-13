@@ -68,25 +68,54 @@ def parse_em_list(payload: dict) -> tuple[list[dict], int]:
     return diff, int(data.get("total") or 0)
 
 
+PARTIAL: dict[str, str] = {}      # 本次运行中只取到部分数据的列表，写进 meta 提示
+
+
 def em_clist(fs: str, fields: str, fid: str = "f12") -> list[dict]:
-    """分页拉取东财行情列表（每页 100 条）。push2 失败时退到 push2delay（延时行情）。"""
+    """分页拉取东财行情列表（每页 100 条）。
+
+    东财会对境外服务器（GitHub Actions）连续翻页限流（502），所以：每页之间停 1~2 秒；
+    单页失败就换 push2/push2delay 并退避重试；最终仍失败时返回已拿到的部分，由调用方决定是否走兜底。
+    """
+    hosts = ("https://push2.eastmoney.com", "https://push2delay.eastmoney.com")
     out: list[dict] = []
-    for host in ("https://push2.eastmoney.com", "https://push2delay.eastmoney.com"):
-        out, page = [], 1
-        try:
-            while True:
+    page, total = 1, None
+    while page <= 80:
+        rows = None
+        for attempt in range(4):
+            host = hosts[attempt % 2]
+            try:
                 r = get(f"{host}/api/qt/clist/get", params=dict(
                     pn=page, pz=100, po=1, np=1, ut=EM_UT, fltt=2, invt=2, fid=fid, fs=fs, fields=fields))
                 rows, total = parse_em_list(r.json())
-                out.extend(rows)
-                if not rows or len(out) >= total or page > 80:
-                    break
-                page += 1
+                break
+            except (DataError, ValueError) as e:
+                print(f"[warn] 第 {page} 页第 {attempt + 1} 次失败：{str(e)[:120]}")
+                time.sleep(2 ** (attempt + 1))
+        if rows is None:
             if out:
+                PARTIAL[fs] = f"只取到 {len(out)}/{total} 条"
+                print(f"[warn] 东财列表 {fs} {PARTIAL[fs]}")
                 return out
+            raise DataError(f"东财列表取不到 fs={fs}")
+        out.extend(rows)
+        if not rows or (total and len(out) >= total):
+            return out
+        page += 1
+        time.sleep(random.uniform(1.0, 2.0))
+    return out
+
+
+def em_ulist_many(secids: list[str], fields: str, batch: int = 80) -> list[dict]:
+    """按代码批量取行情（ulist 接口在境外服务器上比翻页列表稳定得多），用作列表接口的兜底。"""
+    out = []
+    for i in range(0, len(secids), batch):
+        try:
+            out.extend(em_ulist(secids[i:i + batch], fields))
         except DataError as e:
-            print(f"[warn] {e}")
-    raise DataError(f"东财列表取不到 fs={fs}")
+            print(f"[warn] ulist 第 {i // batch + 1} 批失败：{e}")
+        time.sleep(random.uniform(0.3, 0.8))
+    return out
 
 
 def em_ulist(secids: list[str], fields: str) -> list[dict]:
@@ -118,6 +147,21 @@ def em_kline(code: str, days: int = 40) -> list[tuple[str, float]]:
 
 
 # ------------------------------------------------------------------ 天天基金
+def full_date(s: str | None, today=None) -> str | None:
+    """天天基金的净值日期常只给 "12-10"，补上年份（跨年时取上一年）。"""
+    if not s:
+        return None
+    s = str(s).strip()
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
+        return s
+    m = re.fullmatch(r"(\d{1,2})-(\d{1,2})", s)
+    if not m:
+        return None
+    today = today or now_bj().date()
+    d = f"{today.year}-{int(m.group(1)):02d}-{int(m.group(2)):02d}"
+    return d if d <= today.isoformat() else f"{today.year - 1}-{int(m.group(1)):02d}-{int(m.group(2)):02d}"
+
+
 def parse_fund_status(text: str) -> dict[str, dict]:
     """全部基金的最新净值、净值日期、申购状态、日限额、费率（一次请求）。"""
     m = re.search(r"datas\s*:\s*(\[.*?\])\s*,\s*record", text, re.S)
@@ -129,7 +173,7 @@ def parse_fund_status(text: str) -> dict[str, dict]:
             continue
         fee = num(str(row[12]).strip("%"))
         out[row[0]] = dict(
-            name=row[1], type=row[2], nav=num(row[3]), nav_date=row[4] or None,
+            name=row[1], type=row[2], nav=num(row[3]), nav_date=full_date(row[4]),
             sub_status=row[5], red_status=row[6], limit=num(row[9]),
             fee=fee / 100 if fee is not None else None)
     return out

@@ -178,3 +178,23 @@ def test_demo_run(tmp_path):
     assert main(["--demo", "--out", str(tmp_path)]) == 0
     for n in ("home", "lof", "oil", "qdii", "cb", "basis", "option", "meta"):
         assert (tmp_path / "data" / f"{n}.json").exists()
+
+
+def test_full_date():
+    assert net.full_date("12-10", date(2026, 12, 13)) == "2026-12-10"
+    assert net.full_date("12-31", date(2027, 1, 2)) == "2026-12-31"
+    assert net.full_date("2026-12-10") == "2026-12-10"
+    assert net.full_date("") is None
+
+
+def test_cb_fallback(monkeypatch):
+    info = {"113001": dict(active=True, conv_price=10.0, stock_code="600001", name="X转债", stock_name="X",
+                           put_trigger=None, redeem_trigger=None)}
+
+    def fake(secids, fields, batch=80):
+        return [dict(f12="113001", f2=120.0, f3=1.0, f6=1e7, f14="X转债")] if "1.113001" in secids \
+            else [dict(f12="600001", f2=11.0, f3=2.0, f14="X")]
+    monkeypatch.setattr(net, "em_ulist_many", fake)
+    q = cbond.quotes_from_info(info)[0]
+    assert q["conv_value"] == pytest.approx(110) and q["premium"] == pytest.approx(120 / 110 - 1)
+    assert q["redeem_trigger"] == pytest.approx(13.0)
