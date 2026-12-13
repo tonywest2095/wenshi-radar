@@ -3,8 +3,8 @@ from datetime import date
 
 import pytest
 
-from wenshi import basis, cbond, config as C, lof, net, oil, options, qdii
-from wenshi.store import Store
+from wenwen import basis, cbond, config as C, lof, net, oil, options, qdii
+from wenwen.store import Store
 
 
 # ---------------------------------------------------------------- 解析器
@@ -174,7 +174,7 @@ def test_store_error_learning(tmp_path):
 
 
 def test_demo_run(tmp_path):
-    from wenshi.__main__ import main
+    from wenwen.__main__ import main
     assert main(["--demo", "--out", str(tmp_path)]) == 0
     for n in ("home", "lof", "oil", "qdii", "cb", "basis", "option", "meta"):
         assert (tmp_path / "data" / f"{n}.json").exists()

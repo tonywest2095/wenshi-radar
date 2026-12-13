@@ -1,4 +1,4 @@
-"""入口：python -m wenshi [--out docs] [--demo] [--force] [--push]
+"""入口：python -m wenwen [--out docs] [--demo] [--force] [--push]
 
 每个工具独立取数、独立出错：一个数据源挂了，只影响那一页，其余照常更新。
 """
@@ -85,7 +85,7 @@ def main(argv=None) -> int:
     out = Path(a.out)
     data_dir = out / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
-    store = Store(out) if not a.demo else Store(Path("/tmp/wenshi-demo"))
+    store = Store(out) if not a.demo else Store(Path("/tmp/wenwen-demo"))
     meta = dict(generated=now.strftime("%Y-%m-%d %H:%M"), demo=a.demo, modules={})
     results = {}
 

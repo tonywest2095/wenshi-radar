@@ -306,7 +306,7 @@ def fund_estimates_batch(codes: list[str], batch: int = 50) -> dict[str, dict]:
         try:
             r = get("https://fundmobapi.eastmoney.com/FundMNewApi/FundMNFInfo", params=dict(
                 pageIndex=1, pageSize=batch, plat="Android", appType="ttjj", product="EFund", Version="1",
-                deviceid="wenshi-radar", Fcodes=",".join(codes[i:i + batch])))
+                deviceid="wenwen-radar", Fcodes=",".join(codes[i:i + batch])))
             out.update(parse_fund_mobile(r.json()))
         except (DataError, ValueError) as e:
             print(f"[warn] 批量估值第 {i // batch + 1} 批失败：{e}")

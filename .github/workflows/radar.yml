@@ -10,7 +10,7 @@ on:
     - cron: "30 14 * * 1-5"        # 22:30 结算当天公布的净值（估值误差学习）
   push:                            # 改了程序代码就自动跑一次（数据提交只动 docs/，不会循环触发）
     branches: [main]
-    paths: ["wenshi/**", ".github/workflows/**", "requirements.txt"]
+    paths: ["wenwen/**", ".github/workflows/**", "requirements.txt"]
   workflow_dispatch:
     inputs:
       push:
@@ -24,7 +24,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: wenshi-radar
+  group: wenwen-radar
   cancel-in-progress: false
 
 jobs:
@@ -45,12 +45,12 @@ jobs:
           FEISHU_SECRET: ${{ secrets.FEISHU_SECRET }}
           REPORT_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
         run: |
-          python -m wenshi --out docs \
+          python -m wenwen --out docs \
             ${{ (github.event.schedule == '10 7 * * 1-5' || github.event.inputs.push == 'yes') && '--push' || '' }} \
             ${{ (github.event.inputs.force == 'yes' || github.event_name == 'push') && '--force' || '' }}
       - name: 提交（GitHub Pages 读取 docs 目录）
         run: |
-          git config user.name "wenshi-bot"
+          git config user.name "wenwen-bot"
           git config user.email "actions@users.noreply.github.com"
           git add docs
           if ! git diff --cached --quiet; then
