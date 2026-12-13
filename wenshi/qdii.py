@@ -39,7 +39,7 @@ def fetch(store=None, status=None) -> list[dict]:
             codes |= {str(r["f12"]) for r in rows if is_cross(r.get("f14") or "")}
         except net.DataError as e:
             print(f"[warn] {e}")
-    got = _parse(net.em_ulist_many([net.secid(c) for c in sorted(codes)], FIELDS))
+    got = [e for e in _parse(net.em_ulist_many([net.secid(c) for c in sorted(codes)], FIELDS)) if e["iopv"]]
     if not got:
         raise net.DataError("跨境 ETF 行情取不到")
     if store:

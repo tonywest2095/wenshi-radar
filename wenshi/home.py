@@ -9,7 +9,7 @@ RISK_ORDER = {"逆回购": 0, "期指贴水": 1, "卖沽": 2}
 
 def fetch_repo() -> dict[str, float]:
     try:
-        rows = net.em_ulist(list(REPO_SECIDS.values()), "f2,f12,f14")
+        rows = net.quotes(list(REPO_SECIDS.values()), "f2,f12,f14")
         m = {str(r["f12"]): net.num(r.get("f2")) for r in rows}
         return {k: m.get(v.split(".")[1]) for k, v in REPO_SECIDS.items()}
     except net.DataError as e:

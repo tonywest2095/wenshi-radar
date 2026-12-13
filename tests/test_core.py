@@ -204,3 +204,10 @@ def test_parse_fund_mobile():
     d = net.parse_fund_mobile({"Datas": [{"FCODE": "161725", "GSZ": "0.8812", "GZTIME": "2026-12-11 15:00",
                                           "NAV": "0.8700", "PDATE": "2026-12-10"}, {"FCODE": "161130", "GSZ": "--"}]})
     assert d["161725"]["est"] == 0.8812 and "161130" not in d
+
+
+def test_parse_tencent():
+    p = ["51", "白银LOF", "161226"] + ["0"] * 40
+    p[3], p[32], p[37], p[30] = "1.234", "1.5", "2345.6", "20261211150003"
+    d = net.parse_tencent('v_sz161226="' + "~".join(p) + '";')["161226"]
+    assert d["f2"] == 1.234 and d["f6"] == 23456000 and d["date"] == "20261211"

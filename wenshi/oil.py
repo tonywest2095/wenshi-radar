@@ -56,7 +56,7 @@ def tickers() -> list[str]:
 
 
 def fetch_prices() -> dict[str, dict]:
-    rows = net.em_ulist([net.secid(f["code"]) for f in C.OIL_FUNDS], "f2,f3,f6,f12,f14")
+    rows = net.quotes([net.secid(f["code"]) for f in C.OIL_FUNDS], "f2,f3,f6,f12,f14")
     return {str(r["f12"]): dict(price=net.num(r.get("f2")), chg=net.num(r.get("f3")),
                                amount=net.num(r.get("f6"))) for r in rows}
 

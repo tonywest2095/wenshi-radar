@@ -48,7 +48,7 @@ def fetch_quotes(store=None, status=None) -> list[dict]:
             codes |= {str(r["f12"]) for r in rows}
         except net.DataError as e:
             print(f"[warn] {e}")
-    got = net.em_ulist_many([net.secid(c) for c in sorted(codes)], FIELDS)
+    got = net.quotes([net.secid(c) for c in sorted(codes)], FIELDS)
     if not got:
         raise net.DataError("LOF 行情取不到")
     if store:

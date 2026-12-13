@@ -20,6 +20,26 @@ UA = {
     "Accept": "*/*",
 }
 EM_UT = "bd1d9ddb04089700cf9c27f6f7426281"
+# 东财行情有多个节点，各自限流；境外服务器被某个节点拦了就换下一个
+EM_HOSTS = ["https://push2.eastmoney.com", "https://82.push2.eastmoney.com", "https://17.push2.eastmoney.com",
+            "https://push2delay.eastmoney.com", "https://5.push2.eastmoney.com"]
+_host_i = 0
+
+
+def em_get(path: str, params: dict):
+    """依次尝试各个东财节点；成功的节点下次优先用。"""
+    global _host_i
+    last = None
+    for k in range(len(EM_HOSTS)):
+        i = (_host_i + k) % len(EM_HOSTS)
+        try:
+            r = get(EM_HOSTS[i] + path, params=params, retries=0)
+            data = r.json()
+            _host_i = i
+            return data
+        except (DataError, ValueError) as e:
+            last = e
+    raise DataError(f"东财各节点都失败 {path}: {str(last)[:160]}")
 
 
 class DataError(Exception):
@@ -30,11 +50,11 @@ def now_bj() -> datetime:
     return datetime.now(BJ)
 
 
-def get(url, params=None, headers=None):
+def get(url, params=None, headers=None, retries=None):
     import requests
 
     last = None
-    for i in range(C.REQUEST_RETRIES + 1):
+    for i in range((C.REQUEST_RETRIES if retries is None else retries) + 1):
         try:
             r = requests.get(url, params=params, headers={**UA, **(headers or {})},
                              timeout=C.REQUEST_TIMEOUT)
@@ -72,32 +92,19 @@ PARTIAL: dict[str, str] = {}      # 本次运行中只取到部分数据的列�
 
 
 def em_clist(fs: str, fields: str, fid: str = "f12") -> list[dict]:
-    """分页拉取东财行情列表（每页 100 条）。
-
-    东财会对境外服务器（GitHub Actions）连续翻页限流（502），所以：每页之间停 1~2 秒；
-    单页失败就换 push2/push2delay 并退避重试；最终仍失败时返回已拿到的部分，由调用方决定是否走兜底。
-    """
-    hosts = ("https://push2.eastmoney.com", "https://push2delay.eastmoney.com")
+    """分页拉取东财行情列表（每页 100 条），每页之间停 1~2 秒；最终失败时返回已拿到的部分。"""
     out: list[dict] = []
     page, total = 1, None
     while page <= 80:
-        rows = None
-        for attempt in range(4):
-            host = hosts[attempt % 2]
-            try:
-                r = get(f"{host}/api/qt/clist/get", params=dict(
-                    pn=page, pz=100, po=1, np=1, ut=EM_UT, fltt=2, invt=2, fid=fid, fs=fs, fields=fields))
-                rows, total = parse_em_list(r.json())
-                break
-            except (DataError, ValueError) as e:
-                print(f"[warn] 第 {page} 页第 {attempt + 1} 次失败：{str(e)[:120]}")
-                time.sleep(2 ** (attempt + 1))
-        if rows is None:
+        try:
+            rows, total = parse_em_list(em_get("/api/qt/clist/get", dict(
+                pn=page, pz=100, po=1, np=1, ut=EM_UT, fltt=2, invt=2, fid=fid, fs=fs, fields=fields)))
+        except DataError as e:
             if out:
                 PARTIAL[fs] = f"只取到 {len(out)}/{total} 条"
                 print(f"[warn] 东财列表 {fs} {PARTIAL[fs]}")
                 return out
-            raise DataError(f"东财列表取不到 fs={fs}")
+            raise DataError(f"东财列表取不到 fs={fs}: {e}")
         out.extend(rows)
         if not rows or (total and len(out) >= total):
             return out
@@ -119,9 +126,47 @@ def em_ulist_many(secids: list[str], fields: str, batch: int = 80) -> list[dict]
 
 
 def em_ulist(secids: list[str], fields: str) -> list[dict]:
-    r = get("https://push2.eastmoney.com/api/qt/ulist.np/get",
-            params=dict(fltt=2, invt=2, ut=EM_UT, fields=fields, secids=",".join(secids)))
-    rows, _ = parse_em_list(r.json())
+    rows, _ = parse_em_list(em_get("/api/qt/ulist.np/get",
+                                   dict(fltt=2, invt=2, ut=EM_UT, fields=fields, secids=",".join(secids))))
+    return rows
+
+
+# ------------------------------------------------------------------ 腾讯行情（东财被限流时的备用）
+def parse_tencent(text: str) -> dict[str, dict]:
+    """v_sz161226="51~白银LOF~161226~1.234~1.230~...";  [3]现价 [32]涨跌% [37]成交额(万元) [30]时间"""
+    out = {}
+    for m in re.finditer(r'v_\w+="([^"]*)"', text):
+        p = m.group(1).split("~")
+        if len(p) < 38 or not p[2]:
+            continue
+        amt = num(p[37])
+        out[p[2]] = dict(f12=p[2], f14=p[1], f2=num(p[3]), f3=num(p[32]),
+                         f6=amt * 1e4 if amt is not None else None, date=(p[30] or "")[:8])
+    return out
+
+
+def tencent_quotes(secids: list[str], batch: int = 60) -> dict[str, dict]:
+    out = {}
+    syms = [("sh" if s.startswith("1.") else "sz") + s.split(".")[1] for s in secids]
+    for i in range(0, len(syms), batch):
+        try:
+            r = get("https://qt.gtimg.cn/q=" + ",".join(syms[i:i + batch]))
+            out.update(parse_tencent(r.content.decode("gbk", errors="ignore")))
+        except DataError as e:
+            print(f"[warn] 腾讯行情第 {i // batch + 1} 批失败：{e}")
+        time.sleep(random.uniform(0.2, 0.5))
+    return out
+
+
+def quotes(secids: list[str], fields: str) -> list[dict]:
+    """先东财 ulist（字段全），覆盖不足的再用腾讯补价格/涨跌/成交额（没有 IOPV、转债比价等扩展字段）。"""
+    rows = em_ulist_many(secids, fields)
+    have = {str(r.get("f12")) for r in rows if num(r.get("f2"))}
+    miss = [s for s in secids if s.split(".")[1] not in have]
+    if miss and len(have) < len(secids) * 0.5:
+        tq = tencent_quotes(miss)
+        print(f"[info] 东财只拿到 {len(have)}/{len(secids)}，腾讯补了 {len(tq)} 只")
+        rows = [r for r in rows if str(r.get("f12")) in have] + list(tq.values())
     return rows
 
 

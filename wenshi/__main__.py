@@ -121,6 +121,9 @@ def main(argv=None) -> int:
             print(f"[warn] {e}")
             etfs = []
         dates = {e["data_date"] for e in etfs if e["data_date"]}
+        if not dates:      # 东财取不到时，用腾讯的沪深300 行情日期判断是否交易日
+            tq = net.tencent_quotes(["1.000300"])
+            dates = {v.get("date") for v in tq.values()}
         live = today.strftime("%Y%m%d") in dates
         if not live and not a.force:
             print(f"[skip] 今天 {today} 没有行情（非交易日），只做了误差结算。")
@@ -159,6 +162,8 @@ def main(argv=None) -> int:
 
     # ---- ③ 跨境 ETF
     def do_qdii():
+        if not etfs:
+            raise net.DataError("跨境 ETF 行情为空，保留上一次的页面")
         page, rec = qdii.build(etfs or [], store.spread_stats(), now.strftime("%Y-%m-%d %H:%M"))
         hm = now.hour * 60 + now.minute
         if not a.demo and (9 * 60 + 30 <= hm <= 15 * 60 + 5):
