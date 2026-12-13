@@ -17,19 +17,11 @@ from . import net
 CB_FIELDS = "f2,f3,f6,f12,f14,f26,f227,f229,f230,f232,f234,f235,f236,f237,f238,f239,f240,f241"
 
 
-def fetch_quotes(info: dict | None = None) -> list[dict]:
-    try:
-        rows = net.em_clist("b:MK0354", CB_FIELDS, fid="f243")
-    except net.DataError as e:
-        print(f"[warn] {e}；改用 数据中心条款 + ulist 行情 自行计算")
-        return quotes_from_info(info or {})
-    if "b:MK0354" in net.PARTIAL and info:
-        print("[warn] 转债比价表只取到一部分，改用兜底计算")
-        return quotes_from_info(info)
+def _parse(rows) -> list[dict]:
     out = []
     for r in rows:
         price = net.num(r.get("f2"))
-        if not price or price < C.CB_MIN_PRICE:
+        if not price or price < C.CB_MIN_PRICE or not net.num(r.get("f235")):
             continue
         prem = net.num(r.get("f237"))
         out.append(dict(code=str(r["f12"]), name=r.get("f14"), price=price, chg=net.num(r.get("f3")),
@@ -41,6 +33,25 @@ def fetch_quotes(info: dict | None = None) -> list[dict]:
                         bond_value=net.num(r.get("f227")), put_trigger=net.num(r.get("f239")),
                         redeem_trigger=net.num(r.get("f240")), maturity_price=net.num(r.get("f241"))))
     return out
+
+
+def fetch_quotes(info: dict | None = None) -> list[dict]:
+    """优先：数据中心拿到在市转债代码 → ulist 批量取"比价字段"（转股价、溢价率等都是东财实时算好的）。
+    再不行：翻页比价表。最后：用数据中心转股价自己算（转股价可能未及时更新，仅兜底）。"""
+    act = [c for c, i in (info or {}).items() if i.get("active")]
+    if act:
+        q = _parse(net.em_ulist_many([net.secid(c) for c in act], CB_FIELDS))
+        if len(q) >= len(act) * 0.5:
+            return q
+        print(f"[warn] ulist 比价字段只拿到 {len(q)}/{len(act)} 只")
+    try:
+        q = _parse(net.em_clist("b:MK0354", CB_FIELDS, fid="f243"))
+        if q:
+            return q
+    except net.DataError as e:
+        print(f"[warn] {e}")
+    print("[warn] 改用 数据中心转股价 + 实时行情 自行计算（转股价可能滞后）")
+    return quotes_from_info(info or {})
 
 
 def _pick(d: dict, *keys):
@@ -78,7 +89,7 @@ def fetch_info() -> dict[str, dict]:
                     active=bool(listed) and listed <= today and (not delist or delist > today),
                     name=_pick(d, "SECURITY_NAME_ABBR"), stock_code=str(_pick(d, "CONVERT_STOCK_CODE") or ""),
                     stock_name=_pick(d, "SECURITY_SHORT_NAME", "CORRECODE_NAME_ABBR") or "",
-                    conv_price=net.num(_pick(d, "TRANSFER_PRICE", "CONVERT_PRICE", "INITIAL_TRANSFER_PRICE")),
+                    conv_price=net.num(_pick(d, "TRANSFER_PRICE", "CONVERT_PRICE")),   # 不用初始转股价：下修/除权后会错
                     put_trigger=net.num(_pick(d, "RESALE_TRIG_PRICE")),
                     redeem_trigger=net.num(_pick(d, "REDEEM_TRIG_PRICE")))
             page += 1

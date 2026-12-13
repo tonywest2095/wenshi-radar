@@ -34,23 +34,23 @@ def seed_codes(status: dict) -> list[str]:
     return [c for c in status if c.startswith("16") or c[:3] in ("501", "502", "506")]
 
 
+QDII_WORDS = ("QDII", "海外", "全球", "纳斯达克", "纳指", "标普", "恒生", "港股", "美国", "日经", "德国", "印度",
+              "原油", "油气", "石油", "亚太", "中概")
+
+
 def fetch_quotes(store=None, status=None) -> list[dict]:
-    rows = []
-    try:
-        rows = net.em_clist(LOF_FS, FIELDS)
-    except net.DataError as e:
-        print(f"[warn] {e}")
-    if rows and LOF_FS not in net.PARTIAL:
-        if store:
-            store.save_universe("lof", [str(r["f12"]) for r in rows])
-        return _parse(rows)
-    # 兜底：用缓存的代码池 + 天天基金代码，按代码批量取行情
-    codes = set(store.load_universe("lof") if store else []) | set(seed_codes(status or {}))
-    codes |= {str(r["f12"]) for r in rows}
-    print(f"[info] LOF 改用 ulist 兜底，共 {len(codes)} 个代码")
+    """东财的翻页列表接口对境外服务器限流严重，所以优先"代码池 + ulist 批量"，代码池为空时才翻页。"""
+    cached = store.load_universe("lof") if store else []
+    codes = set(cached) | set(seed_codes(status or {}))
+    if not cached:
+        try:
+            rows = net.em_clist(LOF_FS, FIELDS)
+            codes |= {str(r["f12"]) for r in rows}
+        except net.DataError as e:
+            print(f"[warn] {e}")
     got = net.em_ulist_many([net.secid(c) for c in sorted(codes)], FIELDS)
     if not got:
-        raise net.DataError("LOF 列表和兜底接口都取不到")
+        raise net.DataError("LOF 行情取不到")
     if store:
         store.save_universe("lof", [str(r["f12"]) for r in got if net.num(r.get("f2"))])
     return _parse(got)
@@ -64,7 +64,7 @@ def fetch_estimates(codes: list[str]) -> dict[str, dict]:
 
 def evaluate(q: dict, st: dict, est: dict | None, errs: dict) -> dict:
     """单只 LOF 的折溢价与套利净空间（纯函数，便于单测）。"""
-    qdii = "QDII" in (st.get("type") or "") or q.get("qdii", False)
+    qdii = any(w in (st.get("type") or "") + (q.get("name") or "") for w in QDII_WORDS) or q.get("qdii", False)
     nav, nav_date = st.get("nav"), st.get("nav_date")
     e = errs.get(q["code"])
     learned = bool(e and e["n"] >= C.LOF_ERR_MIN_SAMPLES)

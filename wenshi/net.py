@@ -198,13 +198,17 @@ def parse_fundgz(text: str) -> dict | None:
 
 
 def fundgz(code: str) -> dict | None:
-    try:
-        r = get(f"https://fundgz.1234567.com.cn/js/{code}.js",
-                params={"rt": int(time.time() * 1000)},
-                headers={"Referer": "https://fund.eastmoney.com/"})
-        return parse_fundgz(r.text)
-    except DataError:
-        return None
+    for scheme in ("http", "https"):          # 这个域名的证书长期有问题，http 更稳
+        try:
+            r = get(f"{scheme}://fundgz.1234567.com.cn/js/{code}.js",
+                    params={"rt": int(time.time() * 1000)},
+                    headers={"Referer": "https://fund.eastmoney.com/"})
+            d = parse_fundgz(r.text)
+            if d:
+                return d
+        except DataError:
+            continue
+    return None
 
 
 # ------------------------------------------------------------------ 新浪 期货 / 期权
