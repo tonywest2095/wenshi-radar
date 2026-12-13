@@ -197,6 +197,30 @@ def parse_fundgz(text: str) -> dict | None:
     return dict(est=gsz, est_time=d.get("gztime"), nav=num(d.get("dwjz")), nav_date=d.get("jzrq"))
 
 
+def parse_fund_mobile(payload: dict) -> dict[str, dict]:
+    out = {}
+    for d in (payload or {}).get("Datas") or []:
+        gsz = num(d.get("GSZ"))
+        if d.get("FCODE") and gsz:
+            out[str(d["FCODE"])] = dict(est=gsz, est_time=d.get("GZTIME"), nav=num(d.get("NAV")),
+                                        nav_date=d.get("PDATE"))
+    return out
+
+
+def fund_estimates_batch(codes: list[str], batch: int = 50) -> dict[str, dict]:
+    """天天基金 App 的批量估值接口：一次 50 只，比逐只请求快得多。"""
+    out = {}
+    for i in range(0, len(codes), batch):
+        try:
+            r = get("https://fundmobapi.eastmoney.com/FundMNewApi/FundMNFInfo", params=dict(
+                pageIndex=1, pageSize=batch, plat="Android", appType="ttjj", product="EFund", Version="1",
+                deviceid="wenshi-radar", Fcodes=",".join(codes[i:i + batch])))
+            out.update(parse_fund_mobile(r.json()))
+        except (DataError, ValueError) as e:
+            print(f"[warn] 批量估值第 {i // batch + 1} 批失败：{e}")
+    return out
+
+
 def fundgz(code: str) -> dict | None:
     for scheme in ("http", "https"):          # 这个域名的证书长期有问题，http 更稳
         try:

@@ -198,3 +198,9 @@ def test_cb_fallback(monkeypatch):
     q = cbond.quotes_from_info(info)[0]
     assert q["conv_value"] == pytest.approx(110) and q["premium"] == pytest.approx(120 / 110 - 1)
     assert q["redeem_trigger"] == pytest.approx(13.0)
+
+
+def test_parse_fund_mobile():
+    d = net.parse_fund_mobile({"Datas": [{"FCODE": "161725", "GSZ": "0.8812", "GZTIME": "2026-12-11 15:00",
+                                          "NAV": "0.8700", "PDATE": "2026-12-10"}, {"FCODE": "161130", "GSZ": "--"}]})
+    assert d["161725"]["est"] == 0.8812 and "161130" not in d

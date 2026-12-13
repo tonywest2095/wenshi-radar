@@ -57,9 +57,13 @@ def fetch_quotes(store=None, status=None) -> list[dict]:
 
 
 def fetch_estimates(codes: list[str]) -> dict[str, dict]:
+    est = net.fund_estimates_batch(codes)
+    rest = [c for c in codes if c not in est]
+    print(f"[info] 批量估值拿到 {len(est)}/{len(codes)} 只，其余 {len(rest)} 只逐只尝试")
     with ThreadPoolExecutor(C.WORKERS) as ex:
-        res = list(ex.map(net.fundgz, codes))
-    return {c: r for c, r in zip(codes, res) if r}
+        res = list(ex.map(net.fundgz, rest))
+    est.update({c: r for c, r in zip(rest, res) if r})
+    return est
 
 
 def evaluate(q: dict, st: dict, est: dict | None, errs: dict) -> dict:
