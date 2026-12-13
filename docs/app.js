@@ -1,4 +1,4 @@
-/* 稳拾 · 低风险收益雷达 —— 纯前端渲染，数据来自 data/*.json（由 GitHub Actions 定时生成） */
+/* 稳稳雷达 · 低风险收益雷达 —— 纯前端渲染，数据来自 data/*.json（由 GitHub Actions 定时生成） */
 const $ = (s, el = document) => el.querySelector(s);
 const cache = {};
 async function load(name) {
@@ -326,8 +326,8 @@ async function pageOption(v) {
 
 /* ---------- 页面：说明 ---------- */
 function pageAbout(v) {
-  v.append(h(`<h2>关于稳拾</h2><div class="card">
-  <p><b>稳拾</b>：把散落在各处的低风险收益，稳稳地捡起来。六个工具都在找"同一资产两个价格之间的偏差"：</p>
+  v.append(h(`<h2>关于稳稳雷达</h2><div class="card">
+  <p><b>稳稳雷达</b>：把散落在各处的低风险收益，稳稳地找出来。六个工具都在找"同一资产两个价格之间的偏差"：</p>
   <ul>
     <li><b>LOF</b>：场内价格 vs 基金净值</li>
     <li><b>油气 QDII</b>：场内价格 vs 用海外资产推算的今日净值</li>

@@ -56,7 +56,7 @@ def notify(text: str):
 
 
 def summary_text(h, lf, qd, bs, url) -> str:
-    lines = ["【稳拾雷达】收盘要点"]
+    lines = ["【稳稳雷达】收盘要点"]
     for b in (h or {}).get("board", [])[:4]:
         lines.append(f"· {b['kind']} {b['title']}：年化 {b['annual']:.2%}（{b['lock']}，风险{b['risk']}）")
     opps = (lf or {}).get("opps", [])
@@ -73,7 +73,7 @@ def summary_text(h, lf, qd, bs, url) -> str:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="稳拾 · 低风险收益雷达")
+    ap = argparse.ArgumentParser(description="稳稳雷达 · 低风险收益一站看")
     ap.add_argument("--out", default="docs")
     ap.add_argument("--demo", action="store_true", help="用演示数据生成页面（不联网）")
     ap.add_argument("--force", action="store_true", help="非交易日也生成")

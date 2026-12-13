@@ -1,4 +1,4 @@
-name: 稳拾雷达
+name: 稳稳雷达
 
 on:
   schedule:                        # GitHub 用 UTC 时间（北京时间 −8 小时）；高峰期可能晚 5~20 分钟

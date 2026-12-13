@@ -1,6 +1,6 @@
-# 稳拾 · 低风险收益雷达
+# 稳稳雷达 · 低风险收益一站看
 
-这个工具箱专门找「同一资产两个价格之间的偏差」，把低风险收益稳稳地捡起来。网页地址：<https://tonywest2095.github.io/wenshi-radar/>
+这个工具箱专门找「同一资产两个价格之间的偏差」，把低风险收益稳稳地找出来。网页地址：<https://tonywest2095.github.io/wenshi-radar/>
 
 | 页面 | 看什么 | 本项目的改进点 |
 |---|---|---|
@@ -16,7 +16,7 @@
 
 - 由 GitHub Actions 定时运行：交易日 9:45–15:00 每 30 分钟一次；15:10 收盘后一次，并推送飞书摘要；22:30 再跑一次，用当天公布的净值结算估值误差。
 - 结果写进 `docs/data/*.json`，由 GitHub Pages 展示。历史记账数据保存在 `docs/data/hist/`。
-- 第一次运行可以手动触发：Actions → 稳拾雷达 → Run workflow，`force` 填 `yes`。
+- 第一次运行可以手动触发：Actions → 稳稳雷达 → Run workflow，`force` 填 `yes`。
 
 ## 设置（一次性）
 
