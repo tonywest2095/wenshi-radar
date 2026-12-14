@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>稳稳雷达 · 低风险收益一站看</title>
 <meta name="description" content="LOF 折溢价、油气 QDII 估值、跨境 ETF 价差轮动、可转债条款雷达、股指期货贴水、期权卖沽。">
+<script>/* 先于页面渲染应用主题，避免闪一下 */
+try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}
+</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -13,7 +16,10 @@
     <span class="logo">稳</span>
     <div><b>稳稳雷达</b><small>低风险收益一站看</small></div>
   </div>
-  <div id="stamp" class="stamp">加载中…</div>
+  <div class="right">
+    <div id="stamp" class="stamp">加载中…</div>
+    <button id="theme" class="theme" type="button" aria-label="切换深色/亮色模式" title="切换深色/亮色模式"></button>
+  </div>
 </header>
 <nav id="tabs" class="tabs">
   <a href="#home" data-t="home">总览</a>

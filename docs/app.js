@@ -342,6 +342,26 @@ function pageAbout(v) {
   </div>`));
 }
 
+/* ---------- 深色 / 亮色切换 ---------- */
+const ICON_SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const ICON_MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
+const darkMQ = window.matchMedia('(prefers-color-scheme: dark)');
+const isDark = () => (document.documentElement.dataset.theme || (darkMQ.matches ? 'dark' : 'light')) === 'dark';
+function paintThemeBtn() {
+  const b = $('#theme');
+  // 显示"点了会切到哪个"：现在是深色就显示太阳
+  b.innerHTML = isDark() ? ICON_SUN : ICON_MOON;
+  b.title = b.ariaLabel = isDark() ? '切换到亮色模式' : '切换到深色模式';
+}
+$('#theme').onclick = () => {
+  const next = isDark() ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem('theme', next); } catch (e) { /* 无痕模式等存不了就算了 */ }
+  paintThemeBtn();
+};
+darkMQ.addEventListener?.('change', paintThemeBtn);
+paintThemeBtn();
+
 /* ---------- 路由 ---------- */
 const PAGES = { home: pageHome, lof: pageLof, oil: pageOil, qdii: pageQdii, cb: pageCb, basis: pageBasis, option: pageOption, about: pageAbout };
 async function route() {
