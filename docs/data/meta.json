@@ -1,34 +1,34 @@
 {
- "generated": "2026-12-17 10:20",
+ "generated": "2026-12-17 10:36",
  "demo": false,
  "modules": {
   "oil": {
    "ok": true,
-   "time": "10:21"
+   "time": "10:36"
   },
   "lof": {
    "ok": true,
-   "time": "10:22"
+   "time": "10:37"
   },
   "qdii": {
    "ok": true,
-   "time": "10:22"
+   "time": "10:37"
   },
   "cb": {
-   "ok": true,
-   "time": "10:24"
+   "ok": false,
+   "error": "DataError: 转债比价表和数据中心都取不到"
   },
   "basis": {
    "ok": true,
-   "time": "10:24"
+   "time": "10:38"
   },
   "option": {
    "ok": true,
-   "time": "10:24"
+   "time": "10:38"
   },
   "home": {
    "ok": true,
-   "time": "10:24"
+   "time": "10:38"
   }
  }
 }
