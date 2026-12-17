@@ -1,18 +1,18 @@
 {
- "generated": "2026-12-17 16:03",
+ "generated": "2026-12-17 17:09",
  "demo": false,
  "modules": {
   "oil": {
    "ok": true,
-   "time": "16:04"
+   "time": "17:10"
   },
   "lof": {
    "ok": true,
-   "time": "16:04"
+   "time": "17:10"
   },
   "qdii": {
-   "ok": true,
-   "time": "16:04"
+   "ok": false,
+   "error": "DataError: 跨境 ETF 行情为空，保留上一次的页面"
   },
   "cb": {
    "ok": false,
@@ -20,15 +20,15 @@
   },
   "basis": {
    "ok": true,
-   "time": "16:06"
+   "time": "17:11"
   },
   "option": {
    "ok": true,
-   "time": "16:06"
+   "time": "17:11"
   },
   "home": {
    "ok": true,
-   "time": "16:06"
+   "time": "17:11"
   }
  }
 }
