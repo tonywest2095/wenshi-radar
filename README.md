@@ -20,7 +20,14 @@
 
 ## 运行方式
 
-由 GitHub Actions 自动运行，结果写进 `docs/data/`，由 GitHub Pages 展示：
+由 GitHub Actions 运行，结果写进 `docs/data/`，由 GitHub Pages 展示。
+
+**定时由两套机制负责：**
+
+1. **主力：外部定时器（cron-job.org）**，到点准时调用 GitHub 接口触发运行，设置方法见下一节。
+2. **备用：GitHub 自带定时**。高峰期它常晚 1–2 小时甚至跳过，所以只当保险，时间错开整点、半点（:07、:37）。
+
+程序会自动跳过 10 分钟内的重复运行，飞书摘要每天只推一次，两套同时存在也不会重复推送。
 
 | 北京时间（交易日） | 做什么 |
 |---|---|
@@ -28,9 +35,42 @@
 | 15:10 | 收盘更新，并推送飞书摘要 |
 | 22:30 | 用当天公布的净值结算估值误差（LOF 安全垫的学习数据） |
 
-- 非交易日自动跳过；GitHub 定时任务在高峰期可能晚 5–20 分钟。
+- 非交易日自动跳过。
 - 修改 `wenwen/`、工作流或依赖后推送到 main，会自动跑一次。
 - 手动运行：Actions → 稳稳雷达 → Run workflow。`force=yes` 表示非交易日也生成；`push=yes` 表示推送飞书。
+
+## 外部定时器（cron-job.org）
+
+**第 1 步：生成只能触发本仓库的令牌**
+
+GitHub 头像 → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token：
+
+- Repository access：Only select repositories → `wenwen-radar`
+- Permissions → Repository permissions → **Actions：Read and write**（其余保持 No access）
+- 有效期最长一年，到期前记得续期
+
+**第 2 步：在 cron-job.org 建任务**
+
+每个任务都按下面设置：
+
+- URL：`https://api.github.com/repos/tonywest2095/wenwen-radar/actions/workflows/radar.yml/dispatches`
+- 请求方法：`POST`
+- 请求头：
+  - `Authorization: Bearer <你的令牌>`
+  - `Accept: application/vnd.github+json`
+  - `Content-Type: application/json`
+- 请求体：`{"ref":"main","inputs":{"push":"no","force":"no"}}`
+- 时区：`Asia/Shanghai`，只选周一至周五
+
+| 任务 | 时间 | 请求体里的 push |
+|---|---|---|
+| 盘中 | 10、11、13、14 点的 0 分和 30 分 | no |
+| 开盘后 | 9:45 | no |
+| 尾盘 | 14:50 | no |
+| 收盘 | 15:10 | **yes** |
+| 夜间结算 | 22:30 | no |
+
+调用成功时，GitHub 返回 HTTP 204（没有内容）。
 
 ## 数据来源与容错
 

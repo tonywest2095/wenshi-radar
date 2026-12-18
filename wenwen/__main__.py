@@ -9,7 +9,7 @@ import json
 import math
 import os
 import traceback
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from . import basis, cbond, config as C, demo, home, lof, net, oil, options, qdii
@@ -86,6 +86,16 @@ def main(argv=None) -> int:
     data_dir = out / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
     store = Store(out) if not a.demo else Store(Path("/tmp/wenwen-demo"))
+    # 外部定时器 + GitHub 备用定时可能前后脚各跑一次：10 分钟内已更新过就跳过（推送任务除外）
+    if not (a.demo or a.force or a.push):
+        try:
+            last = json.loads((data_dir / "meta.json").read_text(encoding="utf-8")).get("generated", "")
+            mins = (now.replace(tzinfo=None) - datetime.strptime(last, "%Y-%m-%d %H:%M")).total_seconds() / 60
+            if 0 <= mins < 10:
+                print(f"[skip] {last} 刚更新过（{mins:.0f} 分钟前），本次跳过")
+                return 0
+        except (OSError, ValueError):
+            pass
     meta = dict(generated=now.strftime("%Y-%m-%d %H:%M"), demo=a.demo, modules={})
     results = {}
 
@@ -242,9 +252,15 @@ def main(argv=None) -> int:
     bad = [k for k, v in meta["modules"].items() if not v["ok"]]
     print(f"[done] {meta['generated']} 成功 {len(meta['modules']) - len(bad)} 个模块" + (f"，失败：{bad}" if bad else ""))
 
-    if a.push:
-        notify(summary_text(results.get("home"), results.get("lof"), results.get("qdii"),
-                            results.get("basis"), os.environ.get("REPORT_URL", "")))
+    if a.push and not a.demo:
+        flag = store.dir / "last_push.txt"           # 飞书摘要每天只推一次
+        done = flag.read_text().strip() if flag.exists() else ""
+        if done == today.isoformat():
+            print("[info] 今天已推送过飞书摘要，跳过")
+        else:
+            notify(summary_text(results.get("home"), results.get("lof"), results.get("qdii"),
+                                results.get("basis"), os.environ.get("REPORT_URL", "")))
+            flag.write_text(today.isoformat())
     return 0 if len(bad) < len(meta["modules"]) else 2
 
 
