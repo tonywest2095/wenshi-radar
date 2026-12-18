@@ -1,34 +1,34 @@
 {
- "generated": "2026-12-18 09:52",
+ "generated": "2026-12-18 12:55",
  "demo": false,
  "modules": {
   "oil": {
    "ok": true,
-   "time": "09:53"
+   "time": "12:56"
   },
   "lof": {
    "ok": true,
-   "time": "09:53"
+   "time": "12:57"
   },
   "qdii": {
-   "ok": true,
-   "time": "09:53"
+   "ok": false,
+   "error": "DataError: 跨境 ETF 行情为空，保留上一次的页面"
   },
   "cb": {
-   "ok": true,
-   "time": "09:54"
+   "ok": false,
+   "error": "DataError: 转债比价表和数据中心都取不到"
   },
   "basis": {
    "ok": true,
-   "time": "09:54"
+   "time": "12:58"
   },
   "option": {
    "ok": true,
-   "time": "09:54"
+   "time": "12:58"
   },
   "home": {
    "ok": true,
-   "time": "09:54"
+   "time": "12:58"
   }
  }
 }
