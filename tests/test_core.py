@@ -236,3 +236,39 @@ def test_basis_history(tmp_path):
                     dict(ts="2026-12-14 15:00", date="2026-12-14", product="IC", contract="IC2612", pts=5, annual=0.3, days=4)])
     h = s.basis_history()
     assert h["IC"]["IC2703"] == [["2026-12-14", 0.1, 170.0]] and "IC2612" not in h["IC"]
+
+
+def test_oil_calibration_recovers_position():
+    import random
+    rnd = random.Random(1)
+    days = [f"2026-10-{d:02d}" for d in range(1, 31)] + [f"2026-11-{d:02d}" for d in range(1, 31)]
+    xop, v = {}, 100.0
+    for d in days:
+        v *= 1 + rnd.uniform(-0.03, 0.03)
+        xop[d] = v
+    closes = {"XOP": xop, "CNY=X": {d: 7.0 for d in days}}
+    navs, n = [(days[0], 1.0)], 1.0
+    for d0, d1 in zip(days, days[1:]):
+        n *= 1 + 0.9 * (xop[d1] / xop[d0] - 1) + rnd.uniform(-0.0005, 0.0005)
+        navs.append((d1, n))
+    c = oil.calibrate({"XOP": 1.0}, navs, closes)
+    assert c["pos"] == pytest.approx(0.9, abs=0.01) and c["used"] and c["err_fit"] < c["err_full"]
+    e = oil.estimate(dict(basket={"XOP": 1.0}), 1.0, days[-2], closes, pos=c["pos"])
+    assert e["est_close"] == pytest.approx(1 + c["pos"] * (xop[days[-1]] / xop[days[-2]] - 1))
+
+
+def test_oil_calibration_not_used_when_no_better():
+    days = [f"2026-11-{d:02d}" for d in range(1, 31)]
+    xop, v = {}, 100.0
+    for i, d in enumerate(days):
+        v *= 1.01 if i % 2 else 0.99
+        xop[d] = v
+    closes = {"XOP": xop, "CNY=X": {d: 7.0 for d in days}}
+    navs = [(d, xop[d] / 100) for d in days]                  # 净值完全跟随 → 满仓
+    c = oil.calibrate({"XOP": 1.0}, navs, closes)
+    assert c["pos"] == pytest.approx(1.0, abs=1e-6) and not c["used"]
+
+
+def test_parse_nav_history():
+    assert net.parse_em_lsjz({"Data": {"LSJZList": [{"FSRQ": "2026-12-17", "DWJZ": "0.8680"}]}}) == [("2026-12-17", 0.868)]
+    assert net.parse_sina_nav({"result": {"data": {"data": [{"fbrq": "2026-12-17 00:00:00", "jjjz": "0.868"}]}}}) == [("2026-12-17", 0.868)]

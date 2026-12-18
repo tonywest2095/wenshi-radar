@@ -152,6 +152,8 @@ async function pageOil(v) {
     '收盘估值 = 最新净值 × (1 + 代理篮子自净值日以来的美元涨跌) × (1 + 美元兑人民币变化)。',
     '盘中修正：A 股交易时美股已收盘，但原油期货还在交易，原油类基金再乘上 WTI / 布伦特期货自美股收盘以来的涨跌。',
     '代理篮子按基金合同的业绩基准选取（贴合度"高"的是跟踪同一指数的美国 ETF）。每天记录收盘估值，净值公布后自动算误差，下方"历史误差"告诉你这个估值有多可信。',
+    '<b>仓位校准</b>：基金不会 100% 满仓代理资产（要留现金应付赎回、持仓也不完全一样）。程序每天用过去约 60 个净值日拟合"净值涨跌 ≈ 仓位 × 代理篮子人民币涨跌"，估值改按拟合出的仓位计算。',
+    '<b>启用条件</b>：校准后的日误差要比"按满仓算"小 5% 以上才启用，否则退回满仓。两种误差都写在表里，效果一目了然。',
     '原油 LOF 申购份额 T+3 才到账，期间油价波动大，这类套利需要比普通 LOF 留更多安全垫。',
   ])));
   const errTxt = e => e && e.n ? `<span class="num">${(e.p90 * 100).toFixed(2)}%</span><span class="cd">${e.n} 个样本 · 偏差 ${(e.bias * 100).toFixed(2)}%</span>` : '<span class="muted">积累中</span>';
@@ -163,6 +165,12 @@ async function pageOil(v) {
     { k: 'est_close', label: '收盘估值', f: r => `${num(r.est_close, 4)}<span class="cd">美股 ${esc(r.target_date || '')}</span>` },
     { k: 'gz', label: '天天估值', f: r => num(r.gz, 4) },
     { k: 'nav', label: '净值/日期', f: r => `${num(r.nav, 4)}<span class="cd">${esc(r.nav_date || '')}</span>` },
+    { k: 'pos', label: '仓位(校准)', sort: r => r.calib?.pos, f: r => {
+        const c = r.calib;
+        if (!c) return '<span class="muted">积累中</span>';
+        return `<span class="num">${(c.pos * 100).toFixed(1)}%</span>${c.used ? tag('已启用', 'g') : tag('未启用')}`
+          + `<span class="cd">日误差 ${(c.err_fit * 100).toFixed(2)}% · 满仓 ${(c.err_full * 100).toFixed(2)}% · ${c.n} 天</span>`;
+      } },
     { k: 'ret_usd', label: '代理涨跌', f: r => pct(r.ret_usd) },
     { k: 'live_adj', label: '期货修正', f: r => pct(r.live_adj) },
     { k: 'err', label: '历史误差(90分位)', sort: r => r.err_proxy?.p90, f: r => errTxt(r.err_proxy) },

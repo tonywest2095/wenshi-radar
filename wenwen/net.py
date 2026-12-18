@@ -372,14 +372,53 @@ def sina_option_t(product: str, contract: str) -> list[dict]:
 
 # ------------------------------------------------------------------ Yahoo（油气代理篮子、汇率）
 def yahoo_closes(tickers: list[str], days: int = 15) -> dict[str, dict[str, float]]:
-    """返回 {ticker: {日期: 收盘价}}，日期为该市场本地交易日。"""
+    """返回 {ticker: {日期: 收盘价}}，日期为该市场本地交易日。
+    用复权价：ETF 分红时价格会掉，但基金收到分红、净值不掉，不复权会算出假的大跌。"""
     import yfinance as yf
 
     out = {}
     for t in tickers:
         try:
-            h = yf.Ticker(t).history(period=f"{days}d", interval="1d", auto_adjust=False)
+            h = yf.Ticker(t).history(period=f"{days}d", interval="1d", auto_adjust=True)
             out[t] = {d.strftime("%Y-%m-%d"): float(v) for d, v in h["Close"].dropna().items()}
         except Exception as e:  # noqa: BLE001
             print(f"[warn] Yahoo {t} 取数失败: {e}")
     return out
+
+
+# ------------------------------------------------------------------ 基金历史净值（油气基金仓位校准用）
+def parse_em_lsjz(payload: dict) -> list[tuple[str, float]]:
+    rows = ((payload or {}).get("Data") or {}).get("LSJZList") or []
+    return [(r["FSRQ"], float(r["DWJZ"])) for r in rows if r.get("FSRQ") and num(r.get("DWJZ"))]
+
+
+def parse_sina_nav(payload: dict) -> list[tuple[str, float]]:
+    rows = (((payload or {}).get("result") or {}).get("data") or {}).get("data") or []
+    return [(str(r["fbrq"])[:10], float(r["jjjz"])) for r in rows if r.get("fbrq") and num(r.get("jjjz"))]
+
+
+def fund_nav_history(code: str, n: int = 80) -> list[tuple[str, float]]:
+    """最近 n 个净值（日期升序）。先天天基金，再新浪。"""
+    out: dict[str, float] = {}
+    try:
+        for page in range(1, n // 20 + 2):
+            r = get("https://api.fund.eastmoney.com/f10/lsjz", params=dict(fundCode=code, pageIndex=page, pageSize=20),
+                    headers={"Referer": "https://fundf10.eastmoney.com/"}, retries=1)
+            rows = parse_em_lsjz(r.json())
+            out.update(rows)
+            if len(rows) < 20 or len(out) >= n:
+                break
+    except (DataError, ValueError) as e:
+        print(f"[warn] 天天基金历史净值 {code} 失败：{e}")
+    if len(out) < n // 2:
+        try:
+            for page in range(1, n // 20 + 2):
+                r = get("https://stock.finance.sina.com.cn/fundInfo/api/openapi.php/CaihuiFundInfoService.getNav",
+                        params=dict(symbol=code, page=page), headers={"Referer": "https://finance.sina.com.cn/"}, retries=1)
+                rows = parse_sina_nav(r.json())
+                out.update(rows)
+                if len(rows) < 10 or len(out) >= n:
+                    break
+        except (DataError, ValueError) as e:
+            print(f"[warn] 新浪历史净值 {code} 失败：{e}")
+    return sorted(out.items())[-n:]

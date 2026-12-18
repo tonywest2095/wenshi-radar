@@ -155,10 +155,29 @@ def main(argv=None) -> int:
         if a.demo:
             px, cl, g = oil_prices, closes, gz
         else:
-            px, cl = oil.fetch_prices(), net.yahoo_closes(oil.tickers())
+            px, cl = oil.fetch_prices(), net.yahoo_closes(oil.tickers(), days=130)
             g = {f["code"]: net.fundgz(f["code"]) for f in C.OIL_FUNDS}
             g = {k: v for k, v in g.items() if v}
-        page, oil_est = oil.build(px, status, cl, g, store.error_stats("proxy"), store.error_stats("fundgz"))
+        # 仓位校准：每天算一次，结果缓存在 hist/oil_calib.json
+        cp = store.dir / "oil_calib.json"
+        calib = {}
+        if cp.exists():
+            try:
+                calib = json.loads(cp.read_text(encoding="utf-8"))
+            except ValueError:
+                calib = {}
+        if calib.get("_date") != today.isoformat():
+            fresh = {"_date": today.isoformat()}
+            for f in C.OIL_FUNDS:
+                navs = demo.nav_history(f, cl) if a.demo else net.fund_nav_history(f["code"], 80)
+                c = oil.calibrate(f["basket"], navs, cl)
+                fresh[f["code"]] = c or calib.get(f["code"])          # 这次没算出来就沿用上次的
+                if c:
+                    print(f"[info] {f['name']} 仓位校准 {c['pos']:.3f}（{c['n']} 天，日误差 {c['err_fit']:.3%} vs 满仓 {c['err_full']:.3%}，{'启用' if c['used'] else '不启用'}）")
+            calib = fresh
+            if not a.demo:
+                cp.write_text(json.dumps(calib, ensure_ascii=False), encoding="utf-8")
+        page, oil_est = oil.build(px, status, cl, g, store.error_stats("proxy"), store.error_stats("fundgz"), calib)
         store.record_estimates([dict(date=v["target_date"], code=c, est=round(v["est_close"], 4),
                                      est_time=v["est_time"], method="proxy") for c, v in oil_est.items()])
         return page

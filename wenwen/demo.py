@@ -41,7 +41,7 @@ def lof(today: date):
 
 
 def oil(today: date):
-    days = _days(today - timedelta(days=1), 10)
+    days = _days(today - timedelta(days=1), 60)
     closes = {}
     for t, p in dict(XOP=130, IEO=95, IXC=40, USO=75, BNO=28, **{"CNY=X": 7.1, "CL=F": 70, "BZ=F": 74}).items():
         series, v = {}, p
@@ -127,3 +127,15 @@ def option_chain(spot: float, days: int, fut_disc: float) -> list[dict]:
                          c_oi=R.uniform(100, 5000), p_bid=round(p * 0.98, 1), p_ask=round(p * 1.02 + 0.2, 1),
                          p_last=round(p, 1), p_oi=R.uniform(100, 5000), p_id=None))
     return rows
+
+
+def nav_history(fund: dict, closes: dict, pos: float = 0.9) -> list[tuple[str, float]]:
+    """演示：按 90% 仓位 + 小噪声，从代理篮子推出一段"历史净值"。"""
+    from .oil import basket_cny_return
+    days = sorted(closes[next(iter(fund["basket"]))])
+    navs, v = [(days[0], 1.0)], 1.0
+    for d0, d1 in zip(days, days[1:]):
+        r = basket_cny_return(fund["basket"], closes, d0, d1) or 0.0
+        v *= 1 + pos * r + R.uniform(-0.001, 0.001)
+        navs.append((d1, round(v, 4)))
+    return navs
