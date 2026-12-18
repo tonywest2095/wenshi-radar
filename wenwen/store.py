@@ -17,6 +17,7 @@ from . import config as C
 EST_COLS = ["date", "code", "est", "est_time", "method"]
 ERR_COLS = ["date", "code", "est", "nav", "err", "method"]
 SPREAD_COLS = ["ts", "group", "spread", "hi", "lo"]
+BASIS_COLS = ["ts", "date", "product", "contract", "pts", "annual", "days"]
 
 
 class Store:
@@ -107,4 +108,27 @@ class Store:
         for g, d in df.groupby("group"):
             s = d["spread"].astype(float).tail(200)
             out[str(g)] = dict(n=int(len(s)), mean=float(s.mean()), std=float(s.std(ddof=0)) if len(s) > 1 else 0.0)
+        return out
+
+    # ---------------------------------------------------------------- 期指贴水历史
+    def record_basis(self, rows: list[dict]):
+        """rows: [{ts, date, product, contract, pts(贴水点数, 正=贴水), annual, days}]"""
+        if not rows:
+            return
+        df = pd.concat([self._read("basis.csv", BASIS_COLS), pd.DataFrame(rows, columns=BASIS_COLS)])
+        df = df.drop_duplicates(["ts", "contract"], keep="last")
+        self._write("basis.csv", df, "date")
+
+    def basis_history(self, days: int = 120, min_days_left: int = 14) -> dict:
+        """每个品种、每个合约每天最后一次采样的 (日期, 年化, 点数)。剩余天数太少的点不要（年化会被放大）。"""
+        df = self._read("basis.csv", BASIS_COLS)
+        if df.empty:
+            return {}
+        df = df[df["days"].astype(int) >= min_days_left].sort_values("ts")
+        df = df.groupby(["product", "contract", "date"], as_index=False).last()
+        out: dict = {}
+        for (prod, con), g in df.groupby(["product", "contract"]):
+            g = g.tail(days)
+            out.setdefault(str(prod), {})[str(con)] = [
+                [str(r.date), round(float(r.annual), 5), round(float(r.pts), 2)] for r in g.itertuples()]
         return out

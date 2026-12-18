@@ -259,6 +259,38 @@ async function pageCb(v) {
   draw();
 }
 
+/* ---------- 简易折线图（SVG，无依赖） ---------- */
+const PALETTE = ['#2f6fd0', '#c8702a', '#2e9d6b', '#9b59b6', '#c0392b'];
+function lineChart(series, { fmt = v => (v * 100).toFixed(1) + '%' } = {}) {
+  const names = Object.keys(series);
+  const dates = [...new Set(names.flatMap(n => series[n].map(p => p[0])))].sort();
+  if (dates.length < 2) return '<div class="empty">数据积累中：至少需要两个交易日</div>';
+  const vals = names.flatMap(n => series[n].map(p => p[1]));
+  let lo = Math.min(...vals), hi = Math.max(...vals);   // 不强制从 0 开始，变化看得更清楚；有负值时会画 0 线
+  const pad = (hi - lo) * 0.12 || 0.01; lo -= pad; hi += pad;
+  const W = 640, H = 220, L = 46, R = 24, T = 12, B = 26;
+  const x = i => L + (W - L - R) * (dates.length === 1 ? 0.5 : i / (dates.length - 1));
+  const y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+  const ticks = 4, grid = [];
+  for (let k = 0; k <= ticks; k++) {
+    const v = lo + (hi - lo) * k / ticks;
+    grid.push(`<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="g"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`);
+  }
+  if (lo < 0 && hi > 0) grid.push(`<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" class="z"/>`);
+  const step = Math.max(1, Math.ceil(dates.length / 6));
+  const xl = dates.map((d, i) => i % step === 0 || i === dates.length - 1
+    ? `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${d.slice(5)}</text>` : '').join('');
+  const lines = names.map((n, k) => {
+    const c = PALETTE[k % PALETTE.length];
+    const pts = series[n].map(p => [x(dates.indexOf(p[0])), y(p[1]), p]);
+    const path = pts.map((q, i) => (i ? 'L' : 'M') + q[0].toFixed(1) + ',' + q[1].toFixed(1)).join('');
+    const dots = pts.map(q => `<circle cx="${q[0]}" cy="${q[1]}" r="3" fill="${c}"><title>${n} ${q[2][0]}：年化 ${fmt(q[2][1])}，贴水 ${q[2][2]} 点</title></circle>`).join('');
+    return `<path d="${path}" fill="none" stroke="${c}" stroke-width="2"/>${dots}`;
+  }).join('');
+  const legend = names.map((n, k) => `<span class="lg"><i style="background:${PALETTE[k % PALETTE.length]}"></i>${esc(n)} <b class="num">${fmt(series[n].at(-1)[1])}</b></span>`).join('');
+  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${grid.join('')}${xl}${lines}</svg><div class="legend">${legend}</div></div>`;
+}
+
 /* ---------- 页面：期指贴水 ---------- */
 async function pageBasis(v) {
   const d = await load('basis');
@@ -268,21 +300,31 @@ async function pageBasis(v) {
     '贴水年化 = (指数 − 期货) ÷ 指数 × 365 ÷ 剩余天数。期货到期必然收敛到指数，用期货替代 ETF 持有指数，就能多拿这部分（必须 1 倍杠杆：期货名义价值的现金全额留着，保证金以外的钱放逆回购/货基）。',
     '<b>分红陷阱</b>：期货跟踪的是价格指数，ETF 持有人能拿分红。持有期跨 5~8 月分红季的 IH/IF 合约，贴水里很大一块是预期分红，不是白捡。可在 config.py 的 DIVIDEND_POINTS 填入分红点数，自动显示扣分红后的年化。',
     '<b>移仓</b>："远月额外年化"= 相邻两个合约的价差 ÷ 指数 × 365 ÷ 两者到期日相差天数。它比近月年化高，说明换到远月更划算；反之留在近月。',
+    '<b>月化贴水(点)</b> = (指数 − 期货) ÷ 剩余天数 × 30：平均每个月能吃到多少点，滚期货时比年化更直观。',
+    '<b>升水</b>：期货价格高于指数，持有它到期反而要倒贴，适合换到下一个仍有贴水的合约。',
+    '<b>走势图</b>：每次运行都会记录各合约的贴水，看贴水在变深还是收窄。贴水变深时换到远月更划算，快速收窄往往对应市场情绪回暖。',
     '到期日按每月第三个周五计算，遇节假日顺延的情况未处理。',
   ])));
   for (const p of d.products) {
     const card = h(`<div class="card"><div class="split"><div><b>${esc(p.code)} · ${esc(p.name)}</b></div>
       <div class="muted">指数 <span class="num">${isNum(p.spot) ? p.spot.toFixed(2) : '—'}</span> · 每点 ${p.mult} 元</div></div></div>`).firstChild;
     card.append(table([
-      { k: 'code', label: '合约', f: r => nm(r.code, '到期 ' + r.expiry) + (r.code === p.best ? tag('年化最高', 'k') : '') },
+      { k: 'code', label: '合约', f: r => nm(r.code, '到期 ' + r.expiry) + (r.code === p.best ? tag('年化最高', 'k') : '')
+          + (r.status === '升水' ? tag('升水', 'r') : '') },
+      { k: 'monthly_pts', label: '月化贴水(点)', f: r => num(r.monthly_pts, 1) },
       { k: 'annual', label: '贴水年化', f: r => pct(r.annual) + (isNum(r.annual_ex_div) ? `<span class="cd">扣分红 ${(r.annual_ex_div * 100).toFixed(2)}%</span>` : '') },
       { k: 'basis', label: '基差(点)', f: r => num(r.basis, 1) },
       { k: 'days', label: '剩余天数', f: r => `<span class="num">${r.days}</span>` },
       { k: 'roll_annual', label: '远月额外年化', f: r => pct(r.roll_annual) },
       { k: 'price', label: '期货价', f: r => num(r.price, 1) },
       { k: 'lot_value', label: '一手名义价值', f: r => money(r.lot_value) },
-      { k: 'div_note', label: '提示', cls: 'tl', f: r => r.div_note ? tag(r.div_note, 'r') : '' },
+      { k: 'div_note', label: '提示', cls: 'tl', f: r => (r.status_note ? tag(r.status_note, 'r') : '') + (r.div_note ? tag(r.div_note, 'r') : '') },
     ], p.rows, { sortKey: 'days', desc: false, hl: r => r.code === p.best }));
+    const hist = (d.history || {})[p.code] || {};
+    const live = new Set(p.rows.map(r => r.code));
+    const series = Object.fromEntries(Object.entries(hist).filter(([c]) => live.has(c)));
+    card.append(h(`<div class="chart-title">贴水年化走势<span class="muted">（每天最后一次采样；剩余不足 14 天的合约年化会被放大，不画）</span></div>`));
+    card.append(h(lineChart(series)));
     v.append(card);
   }
 }

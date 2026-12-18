@@ -217,3 +217,22 @@ def test_parse_sina_fund():
     t = 'var hq_str_fu_161226="白银基金,14:58:00,1.2345,1.2200,1.5000,0,1.19,2026-12-11";'
     d = net.parse_sina_fund(t)["161226"]
     assert d["est"] == 1.2345 and d["est_time"] == "2026-12-11 14:58:00"
+
+
+def test_basis_monthly_and_contango():
+    months = [("2612", date(2026, 12, 18)), ("2703", date(2027, 3, 19))]
+    quotes = {"IC2612": dict(price=6487.8), "IC2703": dict(price=6302.0)}
+    page = basis.build(months, quotes, {"000905": 6486.88}, date(2026, 12, 11))
+    ic = next(p for p in page["products"] if p["code"] == "IC")
+    near, far = ic["rows"]
+    assert near["status"] == "升水" and "status_note" in near
+    assert far["status"] == "贴水" and far["monthly_pts"] == pytest.approx(184.88 / 98 * 30)   # 与夜航船截图 56.60 一致
+
+
+def test_basis_history(tmp_path):
+    s = Store(tmp_path)
+    s.record_basis([dict(ts="2026-12-14 10:00", date="2026-12-14", product="IC", contract="IC2703", pts=180, annual=0.11, days=95),
+                    dict(ts="2026-12-14 15:00", date="2026-12-14", product="IC", contract="IC2703", pts=170, annual=0.10, days=95),
+                    dict(ts="2026-12-14 15:00", date="2026-12-14", product="IC", contract="IC2612", pts=5, annual=0.3, days=4)])
+    h = s.basis_history()
+    assert h["IC"]["IC2703"] == [["2026-12-14", 0.1, 170.0]] and "IC2612" not in h["IC"]

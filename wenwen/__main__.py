@@ -123,6 +123,7 @@ def main(argv=None) -> int:
         print(f"[info] 新结算估值误差样本 {n} 条")
 
     # ---- 交易日判断：用跨境ETF行情的数据日期
+    live = False          # 今天是否真的有行情（决定要不要记入历史）
     etfs = demo.qdii(today) if a.demo else None
     if not a.demo:
         try:
@@ -210,7 +211,14 @@ def main(argv=None) -> int:
     # ---- ⑤ 期指贴水
     def do_basis():
         months, quotes, spots = demo.basis_data(today) if a.demo else basis.fetch(today)
-        return basis.build(months, quotes, spots, today)
+        page = basis.build(months, quotes, spots, today)
+        if live and not a.demo:
+            ts = now.strftime("%Y-%m-%d %H:%M")
+            store.record_basis([dict(ts=ts, date=today.isoformat(), product=p["code"], contract=r["code"],
+                                     pts=round(-r["basis"], 2), annual=round(r["annual"], 5), days=r["days"])
+                                for p in page["products"] for r in p["rows"]])
+        page["history"] = store.basis_history()
+        return page
 
     run("basis", do_basis)
 

@@ -70,7 +70,12 @@ def build(months, quotes, spots, today: date) -> dict:
             days = max((exp - today).days, 1)
             disc = (spot - fp) / spot
             row = dict(code=code, expiry=exp.isoformat(), days=days, price=fp, basis=fp - spot,
-                       disc=disc, annual=disc * 365 / days, oi=q.get("oi"), lot_value=fp * f["mult"])
+                       disc=disc, annual=disc * 365 / days, oi=q.get("oi"), lot_value=fp * f["mult"],
+                       # 月化贴水点数：平均每 30 天能吃到多少点（滚期货的人更习惯看点数）
+                       monthly_pts=(spot - fp) / days * 30,
+                       status="升水" if fp > spot else "贴水")
+            if fp > spot:
+                row["status_note"] = "期货高于指数，持有它相当于倒贴；考虑换到下一个贴水合约"
             if f["code"] in ("IH", "IF") and spans_dividend_season(today, exp):
                 row["div_note"] = "持有期跨分红季：贴水里有一部分是预期分红"
             if code in C.DIVIDEND_POINTS:
